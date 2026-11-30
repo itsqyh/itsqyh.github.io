@@ -16,10 +16,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:ital,wght@0,400;0,500;0,600;0,700;1,400&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-  <link rel="stylesheet" href="assets/style.css?v=202611301215">
+  <link rel="stylesheet" href="assets/style.css?v=202611301217">
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
-  <script defer src="assets/site.js?v=202611301215"></script>
+  <script defer src="assets/site.js?v=202611301217"></script>
 </head>
 <body>
 
@@ -43,7 +43,6 @@
     <li><a href="#ablations">Ablations</a></li>
     <li><a href="#analysis">Analysis</a></li>
     <li><a href="#examples">Examples</a></li>
-    <li><a href="#cost">Cost</a></li>
     <li><a href="#citation">Citation</a></li>
   </ol>
 </nav>
@@ -240,25 +239,6 @@
       <div class="frame"><img src="assets/img/qualitative_study.webp" width="1800" height="2070" loading="lazy" alt="Six held-out examples with each model's answer."></div>
       <figcaption>Held-out examples from the matched 4B evaluation: fine-grained visual understanding (V<sup>*</sup> Bench), spatial reasoning (DA-2K and VSR), and compositional understanding (SugarCrepe++ and Winoground). Each panel lists the ground truth and every model's answer, with green rows correct and red rows incorrect; all answers come from the saved evaluation responses. The inset in the first panel enlarges the relevant region for display; all models received the full image.</figcaption>
     </figure>
-  </section>
-
-  <!-- ===================== Cost ===================== -->
-  <section id="cost">
-    <div class="col">
-      <h2>Cost</h2>
-      <p><b>Inference is unchanged.</b> PSCD changes only the training objective. The trained student keeps the architecture and parameter count of its Qwen3.5 initialization and answers from the full image alone, so inference uses no teacher, no evidence crop, and no patch shuffling. On ZoomBench, PSCD-9B reaches 2.93 samples/s, comparable to Vision-OPD-9B at 2.73 samples/s and faster than the agentic thinking-with-images baselines.</p>
-      <p><b>Training adds about 5%.</b> In a PSCD-4B run on two H200 GPUs, a step takes 750&nbsp;s on average. The shuffled-crop teacher pass takes 37.5&nbsp;s per step (5.0%); without it a step would take about 712&nbsp;s. Building the shuffled crop only permutes image blocks, and the tilt acts on the student's top-100 tokens plus one tail bucket, so both add negligible computation.</p>
-    </div>
-    <div class="two wide">
-      <figure class="fig">
-        <div class="frame"><img src="assets/img/inference_speed_comparison.webp" width="1200" height="645" loading="lazy" alt="Inference speed on ZoomBench in samples per second."></div>
-        <figcaption>Inference speed on ZoomBench in samples per second; the right column gives each speed relative to PSCD-9B, which keeps single-pass inference.</figcaption>
-      </figure>
-      <figure class="fig">
-        <div class="frame"><img src="assets/img/training_cost_breakdown.webp" width="1200" height="654" loading="lazy" alt="Mean time per training step, with and without the shuffled-crop teacher pass."></div>
-        <figcaption>Mean time per training step of the 130-step PSCD-4B run on two H200 GPUs, from the training logs. The upper bar removes the shuffled-crop teacher pass.</figcaption>
-      </figure>
-    </div>
   </section>
 
   <!-- ===================== Citation ===================== -->
