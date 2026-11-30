@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PSCD: Patch-Shuffle Counterfactual Distillation for Visual Reasoning</title>
+  <meta name="description" content="PSCD contrasts a frozen teacher's predictions on an intact evidence crop and its patch-shuffled counterpart to build token-level on-policy distillation targets for spatial and compositional reasoning.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Patch-Shuffle Counterfactual Distillation for Visual Reasoning">
+  <meta property="og:description" content="Shuffling patches inside the teacher's evidence crop keeps what the evidence contains and disrupts where it sits, giving on-policy distillation a signal for spatial relations and visual composition.">
+  <meta property="og:url" content="https://itsqyh.github.io/pscd/">
+  <meta property="og:image" content="https://itsqyh.github.io/pscd/assets/img/counterfactual_diagnostic.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../assets/profile/profile-portrait-.png" type="image/png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:ital,wght@0,400;0,500;0,600;0,700;1,400&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <link rel="stylesheet" href="assets/style.css?v=202611301215">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/site.js?v=202611301215"></script>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="bar">
+    <a class="brand" href="../">Yihao Quan</a>
+    <nav class="toplinks" aria-label="Page">
+      <a href="#method">Method</a>
+      <a href="#results">Results</a>
+      <a href="#citation">BibTeX</a>
+    </nav>
+  </div>
+</header>
+
+<nav class="tabs" aria-label="Sections">
+  <ol>
+    <li><a href="#overview">Overview</a></li>
+    <li><a href="#motivation">Motivation</a></li>
+    <li><a href="#method">Method</a></li>
+    <li><a href="#results">Results</a></li>
+    <li><a href="#ablations">Ablations</a></li>
+    <li><a href="#analysis">Analysis</a></li>
+    <li><a href="#examples">Examples</a></li>
+    <li><a href="#cost">Cost</a></li>
+    <li><a href="#citation">Citation</a></li>
+  </ol>
+</nav>
+
+<main>
+  <header class="hero">
+    <div class="crumbs"><a href="../">Home</a><span>›</span>Research</div>
+    <p class="kicker">Multimodal on-policy distillation · Visual reasoning</p>
+    <h1>Patch-Shuffle Counterfactual Distillation for Visual Reasoning</h1>
+    <p class="standfirst">Shuffling patches inside the teacher's evidence crop keeps what the evidence contains and disrupts where it sits. PSCD uses this counterfactual to find the tokens whose correction depends on spatial arrangement, and distills them on the student's own responses.</p>
+    <p class="authors">
+      <a href="../">Yihao Quan</a><sup>1,2</sup>,&nbsp;
+      Jiang Liu<sup>1</sup>,&nbsp;
+      Ximeng Sun<sup>1</sup>,&nbsp;
+      Jialian Wu<sup>1</sup>,&nbsp;
+      Ruixiang Tang<sup>2</sup>,&nbsp;
+      Emad Barsoum<sup>1</sup>,&nbsp;
+      Zicheng Liu<sup>1</sup>
+    </p>
+    <p class="affils"><sup>1</sup>Advanced Micro Devices (AMD)&nbsp;&nbsp;&nbsp;<sup>2</sup>Rutgers University</p>
+    <div class="buttons">
+      <span class="btn soon" title="The arXiv link will be added once the paper is posted">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+        Paper <small>arXiv · coming soon</small>
+      </span>
+      <a class="btn" href="#citation">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        BibTeX
+      </a>
+    </div>
+  </header>
+
+  <div class="col tldr">
+    <span class="label">TL;DR</span>
+    <p>Masking or downsampling the teacher's evidence mainly tests whether visual content is <em>available</em>. Patch shuffling tests whether its <em>arrangement</em> matters. PSCD keeps the shuffle-induced shift only where it agrees with the intact teacher's correction of the student, and leads the evaluated Qwen3.5-4B methods on almost all six spatial benchmarks.</p>
+  </div>
+
+  <!-- ===================== Overview ===================== -->
+  <section id="overview">
+    <figure class="fig wide">
+      <div class="frame"><img src="assets/img/counterfactual_diagnostic.webp" width="1800" height="1173" alt="Counterfactual response diagnostic: counterfactual views of a stop-sign image and the teacher signal at relation words under downsampling, masking, and patch shuffling."></div>
+      <figcaption><b>Counterfactual response diagnostic.</b> Masking and downsampling often leave the counterfactual teacher signal at a relation word weak, while patch shuffling makes it stronger. The top left shows different counterfactual views. The top right shows the counterfactual teacher signal at each word of a fixed response, measuring how much the teacher's next-token prediction changes when the intact view is replaced; darker shading indicates a stronger signal, and the relation words are outlined. Subfigures (a) through (c) report the signal at the relation word, averaged over all probe examples and measured with three divergences across different counterfactual views. Subfigure (d) reports the share of examples whose signal at the relation word is near zero.</figcaption>
+    </figure>
+
+    <div class="col abstract">
+      <h2>Abstract</h2>
+      <p>Multimodal on-policy distillation (OPD) provides fine-grained, token-level teacher guidance on student-generated reasoning responses. To target guidance that explicitly depends on visual evidence, previous methods contrast teacher predictions on original inputs against negative views created by masking or downsampling. However, these negatives mainly probe evidence availability and can miss signals for <b>spatial relations and visual composition</b>. We introduce Patch-Shuffle Counterfactual Distillation (PSCD), which constructs a negative visual view by shuffling patches within the teacher's evidence crop. This <b>preserves local visual content within each patch while disrupting overall spatial and structural arrangement</b>. At each student-generated prefix, PSCD compares the frozen teacher's predictions on the intact and shuffled crops. <b>It applies the patch-shuffle tilt only where it aligns with the intact teacher's correction</b>, forming a student-anchored distillation target. Experiments on two Qwen3.5 model scales show gains in spatial and compositional reasoning alongside improved fine-grained visual understanding. Among the evaluated Qwen3.5-4B-based methods, PSCD leads on almost all six spatial benchmarks and outperforms the strongest baseline on compositional understanding benchmarks.</p>
+    </div>
+  </section>
+
+  <!-- ===================== Motivation ===================== -->
+  <section id="motivation" class="col">
+    <h2>Existing counterfactual views yield weak relational signals</h2>
+    <p>In visual OPD, the teacher often receives a privileged evidence crop that makes small image details easier to inspect, while the student answers from the full image. The teacher's predictions still mix what it sees with what the text prefix implies. To target guidance that explicitly depends on visual evidence, recent methods contrast the teacher's predictions on the original evidence with those on a negative view created by masking or downsampling, and use the difference to decide which tokens to distill and how strongly.</p>
+    <p>These negative views mainly probe whether visual evidence is available. Masking hides local regions and downsampling blurs the image, so the contrast only tests how predictions change when visual content becomes harder to see. That is not enough for spatial and compositional reasoning, where accurate predictions depend on how the elements are arranged in space and how the objects relate to one another.</p>
+    <p>To see whether existing counterfactuals capture such relational decisions, we run a token-level diagnostic on a frozen teacher (Figure 1). With the question and prefix held fixed, we construct a counterfactual view from the intact crop and measure the divergence between the teacher's next-token predictions across the intact and counterfactual views. Both masking and downsampling produce weak responses: across all three divergence metrics, they yield consistently small shifts and leave the signal near zero in about a third of the examples. As a result, the teacher's sensitivity to spatial relations is often missed.</p>
+    <p><b>Patch shuffling captures sensitivity to spatial arrangement.</b> Permuting patches within the teacher's evidence crop keeps the pixels inside each patch intact while altering their relative positions, so contrasting the teacher's predictions across the intact and shuffled crops mainly reflects its sensitivity to spatial arrangement.</p>
+  </section>
+
+  <!-- ===================== Method ===================== -->
+  <section id="method">
+    <div class="col">
+      <h2>Learning from patch permutations</h2>
+      <p>PSCD trains a student that answers from the full image with a frozen teacher that sees a privileged evidence crop in two forms, intact and patch-shuffled. Comparing the teacher across the two crops reveals which next-token preferences rest on the original arrangement, and comparing the intact teacher with the student reveals which preferences the student should change. PSCD tilts the student's own prediction toward the tokens on which both comparisons agree, and distills this target together with the intact teacher.</p>
+    </div>
+    <figure class="fig wide">
+      <div class="frame"><img src="assets/img/method.webp" width="2000" height="695" loading="lazy" alt="Overview of PSCD: on-policy student response, a frozen teacher scoring intact and patch-shuffled evidence crops, direction agreement, and the token-wise distillation target."></div>
+      <figcaption><b>Overview of PSCD.</b> The student samples an on-policy response from the full image. At each response prefix, a shared frozen teacher scores the next token on the intact evidence crop and on its patch-shuffled counterpart. Comparing the shuffled and intact teacher gives the patch-order change, and comparing the student and intact teacher gives the teacher correction. Tokens whose two centered log-score changes disagree in direction are removed; the remaining patch-order changes are clipped and tilt the student's distribution into a softmax target. The student is then updated with a token-wise JSD to this target plus intact-teacher guidance.</figcaption>
+    </figure>
+
+    <div class="col steps">
+      <div class="step">
+        <h3>A counterfactual that changes patch order</h3>
+        <p>Let \(x\) be the full image, \(q\) the question, and \(c\) an evidence crop that contains the region the question depends on. The student \(p_\theta\) samples a response \(y\sim p_\theta(\cdot\mid x,q)\). We resize \(c\) with the model's vision processor, split it into \(N\) non-overlapping blocks \(c_1,\dots,c_N\) on a regular grid, and apply a random permutation \(\pi\) of the grid positions, fixed for each training example:</p>
+        <div class="eq">$$c^\pi_i=c_{\pi(i)},\qquad i=1,\dots,N.$$</div>
+        <p>The two crops hold the same multiset of blocks and differ only in where each block is placed. Color, texture, and object parts inside a block are untouched, while adjacency, relative position, and the pairing between objects and their attributes are broken. For a red square to the left of a blue circle, the shuffled crop still shows red and blue pieces but no longer shows which shape is on the left. For Qwen3.5 we use a \(16\times16\) grid, so each block of a \(512\times512\) processed crop covers \(32\times32\) pixels.</p>
+      </div>
+      <div class="step">
+        <h3>Turning patch order into supervision</h3>
+        <p>At each prefix \(y_{&lt;t}\), three next-token distributions share the same text context: the student's \(p^{S}_t\) and the frozen teacher's \(p^{c}_t\) and \(p^{\pi}_t\) on the intact and shuffled crops. On a shared support \(\mathcal V_t\) (the student's top-\(K\) tokens plus one bucket for the remaining mass), two centered log ratios describe every candidate token \(v\):</p>
+        <div class="eq">$$o_t=\overline{\log\frac{p^{c}_t}{p^{\pi}_t}},\qquad r_t=\overline{\log\frac{p^{c}_t}{p^{S}_t}}.$$</div>
+        <p>The <b>patch-order change</b> \(o_t(v)\) is positive when restoring the original order makes the teacher prefer \(v\) more; the <b>teacher correction</b> \(r_t(v)\) is positive when the intact teacher prefers \(v\) more than the student does. Neither is enough alone: a large \(o_t(v)\) shows that \(v\) depends on the arrangement, not that the student is wrong about it, and a large \(r_t(v)\) shows a correction, not that the arrangement causes it. PSCD therefore keeps the patch-order change only on the agreement set</p>
+        <div class="eq">$$\mathcal A_t=\{\,v\in\mathcal V_t:\ o_t(v)\,r_t(v)&gt;0\,\},$$</div>
+        <p>and tilts the student's own prediction only there:</p>
+        <div class="eq">$$q_t(v)\;\propto\;\begin{cases} p^{S}_t(v)\,\exp\!\big(\operatorname{clip}_{\kappa}\,o_t(v)\big), &amp; v\in\mathcal A_t,\\[2pt] p^{S}_t(v), &amp; \text{otherwise}.\end{cases}$$</div>
+        <p>Tokens outside \(\mathcal A_t\) keep their relative odds under the student, and the bound \(\kappa\) keeps a single token from dominating the update when the patch-order change is large.</p>
+      </div>
+      <div class="step">
+        <h3>Learning objective</h3>
+        <p>Because the tilt follows the patch-order change, the order-tilted target \(q_t\) carries only the part of the correction that the arrangement explains. PSCD therefore also distills the intact teacher, which supplies the fine visual details that the crop makes visible:</p>
+        <div class="eq">$$\mathcal L=\frac{1}{|\mathcal T|}\sum_{t\in\mathcal T}\Big[D_{\mathrm{JS}}\big(\operatorname{sg}(q_t),p^{S}_t\big)+\eta\,D_{\mathrm{JS}}\big(\operatorname{sg}(p^{c}_t),p^{S}_t\big)\Big].$$</div>
+        <p>The student learns on its own generated prefixes and answers from the full image at test time; both crops serve only to build its targets.</p>
+      </div>
+    </div>
+
+    <figure class="fig wide">
+      <div class="frame"><img src="assets/img/case2.webp" width="1800" height="797" loading="lazy" alt="Token-level distillation emphasis of Vision-OPD and PSCD on two spatial questions."></div>
+      <figcaption>Schematic comparison of token-level distillation emphasis for Vision-OPD and PSCD on two spatial questions from the training set: the object directly underneath the bench (A) and the suitcase to the left of the yellow one (B). Each chip marks one response position; darker shading and stacked cards qualitatively indicate a stronger training signal, which for PSCD comes from the token-level JSD term. Red boxes mark the image evidence for each answer.</figcaption>
+    </figure>
+  </section>
+
+  <!-- ===================== Results ===================== -->
+  <section id="results">
+    <div class="col">
+      <h2>Results</h2>
+      <p>Following the setup of Vision-OPD, we train Qwen3.5-4B and Qwen3.5-9B on 6,241 synthetic visual question-answering examples with no overlap with any evaluation benchmark, and compare with proprietary models, large open-source models, and recent visual OPD methods trained on the same Qwen3.5 backbones (Vision-OPD, V-Zero, and VAD).</p>
+      <h3>Spatial reasoning and compositional understanding</h3>
+      <p>PSCD has the highest spatial and compositional averages among the scale-matched methods at both model scales. At 4B, it leads on every individual spatial and compositional benchmark except DA-2K and SugarCrepe++; at 9B, it leads on every benchmark. Patch shuffling keeps the local features needed to recognize each object while disrupting their layout, so the distillation signal separates answers that rest on local evidence from answers that depend on a coherent layout or on the right attribute assignment.</p>
+    </div>
+    <figure class="tab wide">
+      <figcaption>Spatial reasoning and compositional understanding accuracies (%, higher is better). CV is the unweighted mean of CV-Bench 2D and 3D; Avg<sub>6</sub> weights the six spatial tasks equally and Avg<sub>3</sub> averages the three compositional tasks. For each Qwen3.5 scale, best is <b>bold</b> and second-best <u>underlined</u>. Omni = OmniSpatial; Wino = Winoground; Sugar++ = SugarCrepe++. Results of the Qwen3.5-based models are averaged over three seeds.</figcaption>
+      <div class="table-wrap"><table class="res"><thead><tr><th></th><th></th><th colspan="6" class="span SpatialGroup"><b>Spatial Reasoning</b></th><th colspan="4" class="span CompGroup"><b>Compositional Understanding</b></th></tr><tr><th>Model</th><th>Param.</th><th>SAT</th><th>Omni</th><th>VSR</th><th>DA-2K</th><th>CV</th><th>Avg<sub>6</sub></th><th>Wino</th><th>Sugar++</th><th>CRPE</th><th>Avg<sub>3</sub></th></tr></thead><tbody><tr class="grp"><td colspan="12">Closed-Source Models</td></tr><tr class=""><td>Gemini 3 Flash</td><td>–</td><td>72.50</td><td>59.17</td><td>86.50</td><td>82.78</td><td>89.33</td><td>79.93</td><td>86.88</td><td>74.03</td><td>78.10</td><td>79.67</td></tr><tr class=""><td>Gemini 3.1 Pro</td><td>–</td><td>82.50</td><td>64.47</td><td>86.87</td><td>84.71</td><td>89.74</td><td>83.00</td><td>88.44</td><td>74.03</td><td>78.29</td><td>80.25</td></tr><tr class=""><td>GPT-5.2</td><td>–</td><td>70.33</td><td>51.79</td><td>75.99</td><td>61.51</td><td>81.32</td><td>70.38</td><td>53.00</td><td>50.58</td><td>67.75</td><td>57.11</td></tr><tr class=""><td>GPT-5.4</td><td>–</td><td>59.67</td><td>58.12</td><td>78.50</td><td>59.04</td><td>80.38</td><td>69.35</td><td>54.75</td><td>58.97</td><td>67.26</td><td>60.33</td></tr><tr class="grp"><td colspan="12">Large Open-Source Models</td></tr><tr class=""><td>GLM-4.6V</td><td>106B</td><td>64.33</td><td>43.97</td><td>76.45</td><td>62.04</td><td>75.22</td><td>66.20</td><td>50.75</td><td>56.97</td><td>67.02</td><td>58.25</td></tr><tr class=""><td>Kimi-K2.6</td><td>1T</td><td>76.00</td><td>54.27</td><td>81.55</td><td>56.04</td><td>81.26</td><td>71.73</td><td>47.25</td><td>61.09</td><td>65.90</td><td>58.08</td></tr><tr class="grp"><td colspan="12">Qwen3.5-4B Scale</td></tr><tr class=""><td>Qwen3.5-4B</td><td>4B</td><td>60.33</td><td>50.71</td><td>77.25</td><td><u>75.37</u></td><td>83.18</td><td>71.67</td><td><u>56.17</u></td><td>55.74</td><td>66.27</td><td><u>59.39</u></td></tr><tr class=""><td>Vision-OPD</td><td>4B</td><td>70.67</td><td>48.31</td><td>79.54</td><td>68.05</td><td>85.63</td><td>72.97</td><td>42.00</td><td>61.11</td><td>68.03</td><td>57.05</td></tr><tr class=""><td>V-Zero</td><td>4B</td><td>73.00</td><td>50.03</td><td><u>83.55</u></td><td><b>75.85</b></td><td>87.01</td><td><u>76.08</u></td><td>32.33</td><td><b>65.27</b></td><td>63.02</td><td>53.54</td></tr><tr class=""><td>VAD</td><td>4B</td><td><u>73.67</u></td><td><u>50.75</u></td><td>81.81</td><td>74.27</td><td><u>87.62</u></td><td>75.96</td><td>45.83</td><td>61.28</td><td><u>70.25</u></td><td>59.12</td></tr><tr class="ours"><td>PSCD (Ours)</td><td>4B</td><td><b>76.00</b></td><td><b>52.73</b></td><td><b>83.96</b></td><td>74.55</td><td><b>88.17</b></td><td><b>77.26</b></td><td><b>60.00</b></td><td><u>64.44</u></td><td><b>71.52</b></td><td><b>65.32</b></td></tr><tr class="grp"><td colspan="12">Qwen3.5-9B Scale</td></tr><tr class=""><td>Qwen3.5-9B</td><td>9B</td><td><u>73.00</u></td><td>45.92</td><td>81.07</td><td>74.23</td><td>85.65</td><td>74.25</td><td><u>52.08</u></td><td>53.32</td><td><u>72.02</u></td><td>59.14</td></tr><tr class=""><td>Vision-OPD</td><td>9B</td><td>69.67</td><td>47.10</td><td>82.32</td><td>78.40</td><td>86.15</td><td>74.97</td><td>46.92</td><td>59.84</td><td>71.08</td><td>59.28</td></tr><tr class=""><td>V-Zero</td><td>9B</td><td>67.67</td><td>50.08</td><td><u>83.67</u></td><td>77.01</td><td>85.80</td><td>75.00</td><td>45.83</td><td>62.14</td><td>67.99</td><td>58.65</td></tr><tr class=""><td>VAD</td><td>9B</td><td>71.33</td><td><u>52.12</u></td><td>83.33</td><td><u>78.69</u></td><td><u>87.48</u></td><td><u>76.74</u></td><td>51.92</td><td><u>64.15</u></td><td>71.23</td><td><u>62.43</u></td></tr><tr class="ours"><td>PSCD (Ours)</td><td>9B</td><td><b>74.33</b></td><td><b>53.88</b></td><td><b>84.48</b></td><td><b>79.21</b></td><td><b>88.10</b></td><td><b>78.02</b></td><td><b>53.17</b></td><td><b>66.01</b></td><td><b>73.00</b></td><td><b>64.06</b></td></tr></tbody></table></div>
+    </figure>
+
+    <div class="col">
+      <h3>Fine-grained visual understanding</h3>
+      <p>The intact evidence crop complements the relational signal by making fine visual details easier for the teacher to resolve. PSCD improves on Qwen3.5 in all six fine-grained benchmarks at both scales, has the highest six-task average among the matched Qwen3.5 methods at both scales, and leads on V<sup>*</sup> and HRBench at both scales.</p>
+    </div>
+    <figure class="tab wide">
+      <figcaption>Fine-grained visual performance on six benchmarks. Rows above the Qwen3.5 blocks show external reference models; all entries use the same official evaluation pipeline. Values are accuracies (%), and Avg<sub>6</sub> is the unweighted mean. For each Qwen3.5 scale, best is <b>bold</b> and second-best <u>underlined</u>. Results of the Qwen3.5-based models are averaged over three seeds.</figcaption>
+      <div class="table-wrap"><table class="res"><thead><tr><th>Model</th><th>Param.</th><th>V<sup>*</sup></th><th>Zoom</th><th>HR-Bench 4K</th><th>HR-Bench 8K</th><th>MME-RW EN</th><th>MME-RW CN</th><th>Avg<sub>6</sub></th></tr></thead><tbody><tr class="grp"><td colspan="9">Closed-Source Models</td></tr><tr class=""><td>Gemini 3 Flash</td><td>–</td><td>85.39</td><td>61.49</td><td>87.25</td><td>85.00</td><td>73.15</td><td>71.66</td><td>77.32</td></tr><tr class=""><td>Gemini 3.1 Pro</td><td>–</td><td>88.48</td><td>62.01</td><td>88.12</td><td>84.50</td><td>73.32</td><td>71.81</td><td>78.04</td></tr><tr class=""><td>GPT-5.2</td><td>–</td><td>84.59</td><td>54.71</td><td>84.64</td><td>78.48</td><td>71.82</td><td>67.43</td><td>73.61</td></tr><tr class=""><td>GPT-5.4</td><td>–</td><td>85.83</td><td>57.94</td><td>86.15</td><td>78.10</td><td>74.16</td><td>70.50</td><td>75.45</td></tr><tr class="grp"><td colspan="9">Large Open-Source Models</td></tr><tr class=""><td>GLM-4.6V</td><td>106B</td><td>83.20</td><td>52.59</td><td>83.87</td><td>80.13</td><td>66.23</td><td>66.30</td><td>72.05</td></tr><tr class=""><td>Kimi-K2.6</td><td>1T</td><td>83.77</td><td>54.67</td><td>83.62</td><td>79.25</td><td>69.88</td><td>66.81</td><td>73.00</td></tr><tr class="grp"><td colspan="9">Qwen3.5-4B Scale</td></tr><tr class=""><td>Qwen3.5-4B</td><td>4B</td><td>82.20</td><td>48.28</td><td>85.75</td><td>81.38</td><td>63.89</td><td>63.58</td><td>70.85</td></tr><tr class=""><td>V-Zero</td><td>4B</td><td>88.48</td><td>56.45</td><td>84.88</td><td>78.75</td><td>73.49</td><td>70.45</td><td>75.42</td></tr><tr class=""><td>Vision-OPD</td><td>4B</td><td>89.53</td><td>59.41</td><td>81.75</td><td>80.12</td><td>74.51</td><td>70.17</td><td>75.92</td></tr><tr class=""><td>VAD</td><td>4B</td><td><u>93.19</u></td><td><u>60.55</u></td><td><u>86.12</u></td><td><u>83.04</u></td><td><b>76.31</b></td><td><u>72.42</u></td><td><u>78.61</u></td></tr><tr class="ours"><td>PSCD (Ours)</td><td>4B</td><td><b>94.07</b></td><td><b>60.91</b></td><td><b>86.50</b></td><td><b>83.25</b></td><td><u>76.07</u></td><td><b>72.69</b></td><td><b>78.92</b></td></tr><tr class="grp"><td colspan="9">Qwen3.5-9B Scale</td></tr><tr class=""><td>Qwen3.5-9B</td><td>9B</td><td>84.82</td><td>51.76</td><td>84.38</td><td>81.46</td><td>71.02</td><td>65.23</td><td>73.11</td></tr><tr class=""><td>V-Zero</td><td>9B</td><td>87.43</td><td>53.10</td><td>81.46</td><td>78.21</td><td>72.98</td><td><b>70.84</b></td><td>74.00</td></tr><tr class=""><td>Vision-OPD</td><td>9B</td><td>83.60</td><td><b>62.56</b></td><td><u>87.75</u></td><td>84.83</td><td>71.47</td><td>68.22</td><td>76.40</td></tr><tr class=""><td>VAD</td><td>9B</td><td><u>88.13</u></td><td><u>61.62</u></td><td>87.17</td><td><u>85.25</u></td><td><b>76.00</b></td><td><u>70.07</u></td><td><u>78.04</u></td></tr><tr class="ours"><td>PSCD (Ours)</td><td>9B</td><td><b>91.10</b></td><td>59.57</td><td><b>89.75</b></td><td><b>86.33</b></td><td><u>75.86</u></td><td>69.95</td><td><b>78.76</b></td></tr></tbody></table></div>
+    </figure>
+
+    <div class="col">
+      <h3>Broader visual ability</h3>
+      <p>On MMVP, MMStar, and POPE, which examine visual perception, general multimodal reasoning, and object hallucination, PSCD achieves the highest three-task average at both scales and improves over the base model, so the gains above do not come at the cost of broader visual ability.</p>
+    </div>
+    <figure class="tab col">
+      <figcaption>Broader visual performance (%, higher is better). Avg<sub>3</sub> averages MMVP, MMStar, and POPE; Δ is relative to the scale-matched Base. Within each scale, the best and second-best results are <b>bold</b> and <u>underlined</u>.</figcaption>
+      <div class="table-wrap"><table class="res"><thead><tr><th>Model</th><th>MMVP</th><th>MMStar</th><th>POPE</th><th>Avg<sub>3</sub></th><th>Δ</th></tr></thead><tbody><tr class="grp"><td colspan="6">Qwen3.5-4B</td></tr><tr class=""><td>Base</td><td>60.00</td><td><b>80.27</b></td><td>88.22</td><td><u>76.16</u></td><td>–</td></tr><tr class=""><td>V-Zero</td><td>60.67</td><td>76.87</td><td>88.40</td><td>75.31</td><td>−0.85</td></tr><tr class=""><td>Vision-OPD</td><td>58.67</td><td>78.07</td><td><u>88.80</u></td><td>75.18</td><td>−0.98</td></tr><tr class=""><td>VAD</td><td><u>62.00</u></td><td>77.53</td><td>88.72</td><td>76.08</td><td><u>−0.08</u></td></tr><tr class="ours"><td>PSCD (Ours)</td><td><b>63.33</b></td><td><u>78.90</u></td><td><b>90.10</b></td><td><b>77.44</b></td><td><b>+1.28</b></td></tr><tr class="grp"><td colspan="6">Qwen3.5-9B</td></tr><tr class=""><td>Base</td><td>68.67</td><td><b>83.80</b></td><td>88.68</td><td>80.38</td><td>–</td></tr><tr class=""><td>V-Zero</td><td>66.67</td><td>79.40</td><td>87.86</td><td>77.98</td><td>−2.41</td></tr><tr class=""><td>Vision-OPD</td><td>66.67</td><td>81.20</td><td>89.10</td><td>78.99</td><td>−1.39</td></tr><tr class=""><td>VAD</td><td><u>70.00</u></td><td><u>82.13</u></td><td><u>89.46</u></td><td><u>80.53</u></td><td><u>+0.15</u></td></tr><tr class="ours"><td>PSCD (Ours)</td><td><b>71.33</b></td><td>82.10</td><td><b>90.33</b></td><td><b>81.25</b></td><td><b>+0.87</b></td></tr></tbody></table></div>
+    </figure>
+  </section>
+
+  <!-- ===================== Ablations ===================== -->
+  <section id="ablations">
+    <div class="col">
+      <h2>Ablations</h2>
+      <h3>Which negative view?</h3>
+      <p>We train the same PSCD recipe with four negative teacher views: no image, or a downsampled, masked, or patch-shuffled evidence crop. All variants keep the intact crop as the positive view. Patch shuffle achieves the best results among the four, scoring 77.26 on spatial reasoning and 65.32 on compositional understanding and exceeding the strongest alternative by 2.15 and 3.86 points. The larger compositional gain suggests that disrupting patch arrangement provides useful supervision for visual relations and bindings.</p>
+    </div>
+    <figure class="fig col">
+      <div class="frame"><img src="assets/img/ablation_para.webp" width="1200" height="543" loading="lazy" alt="Spatial and compositional averages for four negative views on Qwen3.5-4B."></div>
+      <figcaption>Counterfactual-view ablation on Qwen3.5-4B. Only the negative view changes. Dashed lines mark patch shuffle; labels give differences in points.</figcaption>
+    </figure>
+
+    <div class="col">
+      <h3>Which components?</h3>
+      <p>Removing the candidate-wise agreement check, so that the patch-order change tilts every candidate token, lowers both averages. Dropping the intact-teacher guidance also lowers both averages, and distilling only the intact teacher, without the order-tilted target, gives the lowest spatial and compositional scores. A plain contrast that adds the patch-order change to the intact teacher's log-probabilities comes closest to PSCD on spatial reasoning but remains clearly below it on compositional understanding.</p>
+    </div>
+    <figure class="fig narrow">
+      <div class="frame"><img src="assets/img/component_ablation.webp" width="1200" height="613" loading="lazy" alt="Component ablation scatter plot of spatial versus compositional averages."></div>
+      <figcaption>Component ablation on Qwen3.5-4B. Each point gives the spatial (Avg<sub>6</sub>) and compositional (Avg<sub>3</sub>) averages; arrows point from each ablated variant to the full PSCD.</figcaption>
+    </figure>
+
+    <div class="col">
+      <h3>How much shuffling, and how fine?</h3>
+      <p>At a fixed \(16\times16\) grid, increasing the fraction \(\rho\) of shuffled patches improves all three task groups, consistent with broader disruption exposing more useful cross-patch dependencies. Grid resolution behaves differently: all three task groups peak at the intermediate \(16\times16\) partition and recede at \(32\times32\), suggesting that very fine shuffling can fragment texture continuity and scene layout enough to weaken the relation and binding contrasts.</p>
+    </div>
+    <figure class="fig col">
+      <div class="frame"><img src="assets/img/shuffle_patch_ablation.webp" width="1400" height="1115" loading="lazy" alt="Shuffle strength and patch number ablation with example crops and averages."></div>
+      <figcaption>Shuffle strength and patch number on Qwen3.5-4B. Top: increasing \(\rho\) selects more patches for permutation on a fixed grid, and increasing \(B\) divides the same crop into more patches. Bottom: fine-grained, spatial, and compositional averages (%) for \(\rho\in\{0.3,0.6,1.0\}\) at \(B=16\times16\) and for \(B\in\{8\times8,16\times16,32\times32\}\) at \(\rho=1.0\). Dashed lines mark the shared \((\rho,B)=(1.0,16\times16)\) reference.</figcaption>
+    </figure>
+  </section>
+
+  <!-- ===================== Analysis ===================== -->
+  <section id="analysis">
+    <div class="col">
+      <h2>What changes inside the model</h2>
+      <h3>Spatial features probed with S-Space</h3>
+      <p>To check whether the benefits extend to the spatial information encoded in the model, we apply S-Space to the hidden states of the base and PSCD-trained Qwen3.5-4B models on 1,800 COCO object pairs. S-Space linearly reads out object coordinates along the horizontal, vertical, and depth axes from intermediate representations. Across all pairs, the gains over the base model are positive on all three axes, with the largest gains on the horizontal and depth axes.</p>
+    </div>
+    <figure class="fig wide">
+      <div class="frame"><img src="assets/img/sspace_analysis.webp" width="2000" height="636" loading="lazy" alt="S-Space analysis: a corrected left/right answer, its horizontal readout, and gains per axis."></div>
+      <figcaption><b>Spatial understanding analyzed with S-Space on 1,800 COCO object pairs.</b> (a) PSCD corrects the base model's left/right judgment for a sandwich relative to a wine glass. (b) The corresponding S-Space horizontal readout shifts from −0.39 (left) to +1.10 (right). (c) Gains over the base model are positive for horizontal, vertical, and depth.</figcaption>
+    </figure>
+
+    <div class="col">
+      <h3>Attention to the object pair</h3>
+      <p>We visualize the attention from the final answer token to all visual tokens in four full-attention layers of the 4B students on V<sup>*</sup> questions that ask for the left–right relation between two objects. The two baselines tend to concentrate on one of the two objects, while the student trained with PSCD attends to both objects and places more attention on the object pair.</p>
+    </div>
+    <figure class="fig wide">
+      <div class="frame"><img src="assets/img/attention_relation_grid.webp" width="1800" height="1123" loading="lazy" alt="Attention maps of V-Zero, Vision-OPD, and PSCD on four V* relation questions."></div>
+      <figcaption>Attention maps of V-Zero, Vision-OPD, and PSCD (4B) on four V<sup>*</sup> spatial-relation questions (A–D). Dashed boxes mark the two question objects, and percentages give the share of attention inside them. All models see the full image.</figcaption>
+    </figure>
+  </section>
+
+  <!-- ===================== Examples ===================== -->
+  <section id="examples">
+    <div class="col">
+      <h2>Qualitative examples</h2>
+      <p>Six held-out questions that PSCD answers correctly while Qwen3.5-4B-Base, V-Zero-4B, and Vision-OPD-4B do not, covering fine-grained visual understanding, spatial reasoning, and compositional understanding.</p>
+    </div>
+    <figure class="fig wide">
+      <div class="frame"><img src="assets/img/qualitative_study.webp" width="1800" height="2070" loading="lazy" alt="Six held-out examples with each model's answer."></div>
+      <figcaption>Held-out examples from the matched 4B evaluation: fine-grained visual understanding (V<sup>*</sup> Bench), spatial reasoning (DA-2K and VSR), and compositional understanding (SugarCrepe++ and Winoground). Each panel lists the ground truth and every model's answer, with green rows correct and red rows incorrect; all answers come from the saved evaluation responses. The inset in the first panel enlarges the relevant region for display; all models received the full image.</figcaption>
+    </figure>
+  </section>
+
+  <!-- ===================== Cost ===================== -->
+  <section id="cost">
+    <div class="col">
+      <h2>Cost</h2>
+      <p><b>Inference is unchanged.</b> PSCD changes only the training objective. The trained student keeps the architecture and parameter count of its Qwen3.5 initialization and answers from the full image alone, so inference uses no teacher, no evidence crop, and no patch shuffling. On ZoomBench, PSCD-9B reaches 2.93 samples/s, comparable to Vision-OPD-9B at 2.73 samples/s and faster than the agentic thinking-with-images baselines.</p>
+      <p><b>Training adds about 5%.</b> In a PSCD-4B run on two H200 GPUs, a step takes 750&nbsp;s on average. The shuffled-crop teacher pass takes 37.5&nbsp;s per step (5.0%); without it a step would take about 712&nbsp;s. Building the shuffled crop only permutes image blocks, and the tilt acts on the student's top-100 tokens plus one tail bucket, so both add negligible computation.</p>
+    </div>
+    <div class="two wide">
+      <figure class="fig">
+        <div class="frame"><img src="assets/img/inference_speed_comparison.webp" width="1200" height="645" loading="lazy" alt="Inference speed on ZoomBench in samples per second."></div>
+        <figcaption>Inference speed on ZoomBench in samples per second; the right column gives each speed relative to PSCD-9B, which keeps single-pass inference.</figcaption>
+      </figure>
+      <figure class="fig">
+        <div class="frame"><img src="assets/img/training_cost_breakdown.webp" width="1200" height="654" loading="lazy" alt="Mean time per training step, with and without the shuffled-crop teacher pass."></div>
+        <figcaption>Mean time per training step of the 130-step PSCD-4B run on two H200 GPUs, from the training logs. The upper bar removes the shuffled-crop teacher pass.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ===================== Citation ===================== -->
+  <section id="citation" class="col">
+    <h2>Citation</h2>
+    <div class="bib">
+      <button class="copy" type="button">Copy</button>
+<pre id="bibtex">@article{quan2026pscd,
+  title   = {Patch-Shuffle Counterfactual Distillation for Visual Reasoning},
+  author  = {Quan, Yihao and Liu, Jiang and Sun, Ximeng and Wu, Jialian and
+             Tang, Ruixiang and Barsoum, Emad and Liu, Zicheng},
+  journal = {arXiv preprint},
+  year    = {2026}
+}</pre>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="bar">
+    <span>© 2026 Yihao Quan</span>
+    <a href="../">← Back to homepage</a>
+  </div>
+</footer>
+</body>
+</html>
