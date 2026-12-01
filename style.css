@@ -1,6 +1,6 @@
 :root {
-  --paper: #F4F6FA;
-  --paper-deep: #F4F6FA;
+  --paper: #FAFBFD;
+  --paper-deep: #FAFBFD;
   --paper-low: #FFFFFF;
   --ink: #202124;
   --ink-soft: #5F6368;
@@ -28,9 +28,9 @@ body {
   min-height: 100vh;
   margin: 0;
   background:
-    radial-gradient(560px circle at 86% 8%, rgba(138, 180, 248, 0.18), rgba(244, 246, 250, 0) 70%),
-    radial-gradient(520px circle at 8% 92%, rgba(129, 201, 149, 0.12), rgba(244, 246, 250, 0) 70%),
-    radial-gradient(440px circle at 60% 104%, rgba(253, 214, 99, 0.1), rgba(244, 246, 250, 0) 70%),
+    radial-gradient(680px circle at 88% 6%, rgba(138, 180, 248, 0.42), rgba(250, 251, 253, 0) 70%),
+    radial-gradient(620px circle at 6% 94%, rgba(129, 201, 149, 0.3), rgba(250, 251, 253, 0) 70%),
+    radial-gradient(520px circle at 62% 106%, rgba(253, 214, 99, 0.26), rgba(250, 251, 253, 0) 70%),
     var(--paper);
   background-attachment: fixed;
   color: var(--ink);
