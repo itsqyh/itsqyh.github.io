@@ -113,6 +113,7 @@ h1 {
 .btn.soon { color: var(--ink-3); cursor: default; }
 .btn.soon:hover { background: var(--paper); }
 .btn small { font-weight: 500; font-size: 12.5px; color: var(--ink-3); }
+.btn.primary small { color: rgba(255, 255, 255, 0.72); }
 .btn svg { width: 16px; height: 16px; }
 .btn .hf { font-size: 16px; line-height: 1; }
 
